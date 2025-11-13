@@ -244,89 +244,38 @@ module cut_move(x, y, w, h) {
  * @brief Internal module to handle base pattern generation based on location options
  */
 module _pattern_bases(grid_size, grid_dimensions, individual_base_size_mm, thumbscrew, base_locations, hole_options, off, base_solid=true) {
-    if(base_locations == 0) {
-        // All bases
-        pattern_linear(grid_size.x, grid_size.y, grid_dimensions.x, grid_dimensions.y)
-            if (solid_base) {
-                base_solid(individual_base_size_mm);
-            } else {
-                block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-            }
-    } else if(base_locations == 1) {
-        // Corners only
-        // Bottom left
-        translate([-grid_dimensions.x * (grid_size.x-1)/2, -grid_dimensions.y * (grid_size.y-1)/2, 0])
-            if (solid_base) {
-                base_solid(individual_base_size_mm);
-            } else {
-                block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-            }
-        
-        // Bottom right
-        translate([grid_dimensions.x * (grid_size.x-1)/2, -grid_dimensions.y * (grid_size.y-1)/2, 0])
-            if (solid_base) {
-                base_solid(individual_base_size_mm);
-            } else {
-                block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-            }
-        
-        // Top left
-        translate([-grid_dimensions.x * (grid_size.x-1)/2, grid_dimensions.y * (grid_size.y-1)/2, 0])
-            if (solid_base) {
-                base_solid(individual_base_size_mm);
-            } else {
-                block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-            }
-        
-        // Top right
-        translate([grid_dimensions.x * (grid_size.x-1)/2, grid_dimensions.y * (grid_size.y-1)/2, 0])
-            if (solid_base) {
-                base_solid(individual_base_size_mm);
-            } else {
-                block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-            }
-    } else if(base_locations == 2) {
-        // Edges only
-        // Bottom edge
-        for(x = [0:grid_size.x-1]) {
-            translate([grid_dimensions.x * (x - (grid_size.x-1)/2), -grid_dimensions.y * (grid_size.y-1)/2, 0])
-                if (solid_base) {
-                    base_solid(individual_base_size_mm);
-                } else {
-                    block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-                }
-        }
-        
-        // Top edge
-        for(x = [0:grid_size.x-1]) {
-            translate([grid_dimensions.x * (x - (grid_size.x-1)/2), grid_dimensions.y * (grid_size.y-1)/2, 0])
-                if (solid_base) {
-                    base_solid(individual_base_size_mm);
-                } else {
-                    block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-                }
-        }
-        
-        // Left edge (excluding corners which are already done)
-        for(y = [1:grid_size.y-2]) {
-            translate([-grid_dimensions.x * (grid_size.x-1)/2, grid_dimensions.y * (y - (grid_size.y-1)/2), 0])
-                if (solid_base) {
-                    base_solid(individual_base_size_mm);
-                } else {
-                    block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-                }
-        }
-        
-        // Right edge (excluding corners which are already done)
-        for(y = [1:grid_size.y-2]) {
-            translate([grid_dimensions.x * (grid_size.x-1)/2, grid_dimensions.y * (y - (grid_size.y-1)/2), 0])
-                if (solid_base) {
-                    base_solid(individual_base_size_mm);
-                } else {
-                    block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
-                }
-        }
-    }
+	total_x = grid_size.x;
+	total_y = grid_size.y;
+	for (y = [0:total_y-1]) {
+		for (x = [0:total_x-1]) {
+			current_index = (y * total_x) + x + 1;
+			is_corner = (x == 0 || x == total_x - 1) && (y == 0 || y == total_y - 1);
+			is_edge = (x == 0 || x == total_x - 1 || y == 0 || y == total_y - 1);
+			is_checker = (x + y) % 2 == 0;
+
+			should_render =
+				(base_locations == 0) || // All
+				(base_locations == 1 && is_corner) || // Corners
+				(base_locations == 2 && is_edge) || // Edges
+				(base_locations == 4 && is_checker) || // Checkerboard
+				// base_locations == 3 is "None", so it's implicitly handled
+				false;
+
+			if (should_render) {
+				translate([
+					grid_dimensions.x * (x - (total_x - 1) / 2),
+					grid_dimensions.y * (y - (total_y - 1) / 2),
+					0
+				]) {
+					if (base_solid) {
+						base_solid(individual_base_size_mm);
+					} else {
+						block_base(hole_options, off, individual_base_size_mm, thumbscrew=thumbscrew);
+					}
+				}
+			}
+		}
+	}
 }
 
 /**
@@ -334,7 +283,7 @@ module _pattern_bases(grid_size, grid_dimensions, individual_base_size_mm, thumb
  * @param grid_size Number of bases in each dimension. [x, y]
  * @param grid_dimensions [length, width] of a single Gridfinity base.
  * @param thumbscrew Enable "gridfinity-refined" thumbscrew hole in the center of each base unit. This is a ISO Metric Profile, 15.0mm size, M15x1.5 designation.
- * @param base_locations Where to place the bases. [0: All bases, 1: Corners only, 2: Edges only]
+ * @param base_locations Where to place the bases. [0: All, 1: Corners, 2: Edges, 3: None, 4: Checkerboard]
  */
 module gridfinityBase(grid_size, grid_dimensions=GRID_DIMENSIONS_MM, hole_options=bundle_hole_options(), off=0, final_cut=true, only_corners=false, thumbscrew=false, base_locations=0) {
     assert(is_list(grid_dimensions) && len(grid_dimensions) == 2 &&
@@ -346,7 +295,7 @@ module gridfinityBase(grid_size, grid_dimensions=GRID_DIMENSIONS_MM, hole_option
         is_bool(only_corners) &&
         is_bool(thumbscrew)
     );
-    assert(base_locations >= 0 && base_locations <= 2, "base_locations must be 0 (all), 1 (corners only), or 2 (edges only)");
+    assert(is_num(base_locations) && base_locations >= 0 && base_locations <= 4, "base_locations must be 0-4.");
 
     // Per spec, there's a 0.5mm gap between each base.
     // This must be kept constant or half bins may not work correctly.
